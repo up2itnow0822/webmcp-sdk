@@ -66,13 +66,14 @@ describe("current document modelContext adapter", () => {
     kit.unregisterAll();
     expect(signals[1].aborted).toBe(true);
   });
-  it("ignores navigator API unless explicit legacy adapter selected", async () => {
+  it("falls back to navigator API when document.modelContext is absent", async () => {
     const registerTool = vi.fn();
     const unregisterTool = vi.fn();
+    vi.stubGlobal("document", {});
     vi.stubGlobal("navigator", {
       modelContext: { registerTool, unregisterTool },
     });
-    expect(WebMCPKit.isAvailable()).toBe(false);
+    expect(WebMCPKit.isAvailable()).toBe(true);
     const kit = createKit({ browserAdapter: "legacy" } as any);
     kit.register(tool);
     await kit.ready();

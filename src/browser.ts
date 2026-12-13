@@ -37,7 +37,10 @@ export function registerBrowserTool(
     return { ready, abort: () => context.unregisterTool(tool.name) };
   }
   const context = modernContext();
-  if (!context) return undefined;
+  if (!context) {
+    // Compatibility fallback: older Chrome builds expose only navigator.modelContext.
+    return registerBrowserTool(tool, "legacy");
+  }
   const controller = new AbortController();
   let ready: Promise<void>;
   const annotations = tool.annotations;

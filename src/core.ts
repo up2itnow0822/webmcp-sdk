@@ -13,7 +13,32 @@ import type {
 } from "./types.js";
 import { snapshotInput, validateLimit, freezeInput } from "./input.js";
 import { compileSchema } from "./validation.js";
-import { modernContext, registerBrowserTool } from "./browser.js";
+import {
+  legacyContext,
+  modernContext,
+  registerBrowserTool,
+} from "./browser.js";
+/**
+ * Copy a tool definition by reading explicit properties. Unlike object spread or
+ * JSON.stringify, this also copies members exposed as prototype getters or as
+ * non-enumerable properties (native Tool interface instances).
+ */
+function snapshotTool(tool: WebMCPToolDefinition): WebMCPToolDefinition {
+  // Keep any extra enumerable own properties exactly as object spread did.
+  const copy: WebMCPToolDefinition = {
+    ...tool,
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    handler: tool.handler,
+  };
+  if (tool.title !== undefined) copy.title = tool.title;
+  if (tool.admit !== undefined) copy.admit = tool.admit;
+  if (tool.onExecutionRejected !== undefined)
+    copy.onExecutionRejected = tool.onExecutionRejected;
+  if (tool.annotations !== undefined) copy.annotations = tool.annotations;
+  return copy;
+}
 const TOOL_NAME_REGEX = /^[a-z][a-z0-9_.-]*$/;
 function validateToolName(name: string): void {
   if (typeof name !== "string" || !name)
@@ -141,7 +166,7 @@ export class WebMCPKit {
     );
   }
   static isAvailable(): boolean {
-    return !!modernContext();
+    return !!modernContext() || !!legacyContext();
   }
   private getFullName(name: string): string {
     return this.config.prefix && !name.startsWith(`${this.config.prefix}.`)
@@ -183,7 +208,7 @@ export class WebMCPKit {
     this.registrations.get(fullName)?.abort();
     this.registrations.delete(fullName);
     const wrapped: WebMCPToolDefinition = {
-      ...(tool as WebMCPToolDefinition),
+      ...snapshotTool(tool as WebMCPToolDefinition),
       name: fullName,
       inputSchema: schema,
       handler: (input, context) =>
@@ -236,7 +261,9 @@ export class WebMCPKit {
     this.registrations.clear();
   }
   getTools(): WebMCPToolDefinition[] {
-    return [...this.tools.values()];
+    // Read explicit properties so Tool interface instances whose members are
+    // prototype getters or non-enumerable still copy correctly.
+    return [...this.tools.values()].map((tool) => snapshotTool(tool));
   }
   getTool(name: string): WebMCPToolDefinition | undefined {
     return this.tools.get(this.getFullName(name));
